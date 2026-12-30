@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Amigos Rangers - A Aventura da Força Animal</title>
+<link rel="icon" href="icone.png">
+<style>
+html,body{margin:0;height:100%;background:#0b0618;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#palco{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#quadro{position:relative;width:min(100vw,177.78vh);height:min(56.25vw,100vh)}
+#canvas{width:100%;height:100%;display:block;outline:none}
+#abertura{position:absolute;inset:0;background:#0b0618 url(capa.jpg) center/cover;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-family:system-ui,sans-serif;color:#fff}
+#faixa{width:100%;padding:2.2% 0 2.6%;background:rgba(12,5,30,.82);text-align:center}
+#jogar{font:700 clamp(16px,2.4vw,30px) system-ui,sans-serif;color:#2a1200;background:#ffcf2e;border:0;border-bottom:5px solid #c47a00;padding:.5em 1.8em;cursor:pointer}
+#jogar:focus-visible{outline:4px solid #fff}
+#jogar[hidden]{display:none}
+#barra{width:46%;height:14px;margin:0 auto 10px;background:#2c1f4a;border:3px solid #0b0618}
+#barra i{display:block;height:100%;width:0;background:#ffcf2e}
+#estado{font-size:clamp(13px,1.5vw,18px)}
+#gira{display:none;position:fixed;left:0;right:0;bottom:24px;text-align:center;color:#fff;font:600 16px system-ui,sans-serif}
+@media (orientation:portrait) and (pointer:coarse){#gira{display:block}}
+</style>
+</head>
+<body>
+<div id="palco"><div id="quadro">
+<canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<div id="abertura"><div id="faixa"><div id="barra"><i></i></div><div id="estado">Carregando...</div><button id="jogar" hidden>JOGAR</button></div></div>
+</div></div>
+<div id="gira">Vire o aparelho de lado para jogar</div>
+<script>
+(function(){
+  var VERSAO='74fdc62d', CHAVE='amigos_rangers_progresso';
+  var canvas=document.getElementById('canvas'), estado=document.getElementById('estado'), botao=document.getElementById('jogar'), barra=document.querySelector('#barra i');
+  var base=null, indice=null, M=null;
+  function erro(t){estado.textContent=t;document.getElementById('abertura').style.display='flex';botao.hidden=true;}
+  function baixa(url,prog){return new Promise(function(ok,falha){var x=new XMLHttpRequest();x.open('GET',url+'?v='+VERSAO);x.responseType='arraybuffer';x.onprogress=function(e){if(prog&&e.total)prog(e.loaded/e.total)};x.onload=function(){x.status===200||x.status===304?ok(x.response):falha(x.status)};x.onerror=function(){falha('rede')};x.send();});}
+  function grava(caminho,dados){var i=caminho.lastIndexOf('/'),d='/game'+(i<0?'':'/'+caminho.slice(0,i)),n=caminho.slice(i+1);M.FS_createPath('/',d.slice(1),true,true);try{M.FS_unlink(d+'/'+n)}catch(e){}M.FS_createDataFile(d,n,dados,true,true,true);}
+  function pede(c,t){baixa('jogo/'+c).then(function(b){grava(c,new Uint8Array(b))},function(){if(t<5)setTimeout(function(){pede(c,t+1)},600*(t+1));else console.error('Falha ao baixar '+c)});}
+  function telaCheia(){var e=document.getElementById('palco');if(document.fullscreenElement)document.exitFullscreen();else if(e.requestFullscreen)e.requestFullscreen().catch(function(){});else if(e.webkitRequestFullscreen)e.webkitRequestFullscreen();}
+  function linha(s){
+    if(s.slice(0,2)!=='@@'){console.log(s);return}
+    s=s.slice(2);
+    if(s.slice(0,4)==='GET ')pede(s.slice(4),0);
+    else if(s.slice(0,5)==='SAVE '){try{localStorage.setItem(CHAVE,s.slice(5))}catch(e){}}
+    else if(s==='CHEIA')telaCheia();
+    else if(s==='PRONTO'){document.getElementById('abertura').style.display='none';canvas.focus();}
+  }
+  function inicia(){
+    botao.hidden=true;estado.textContent='Abrindo o jogo...';
+    M={arguments:['/game'],INITIAL_MEMORY:268435456,canvas:canvas,print:linha,printErr:function(s){console.warn(s)},setStatus:function(){},
+      preRun:[function(){
+        var u=new Uint8Array(base);indice.forEach(function(f){grava(f[0],u.slice(f[1],f[1]+f[2]))});base=null;
+        var p=null;try{p=localStorage.getItem(CHAVE)}catch(e){}
+        if(p)grava('progresso_web.txt',new TextEncoder().encode(p));
+      }]};
+    canvas.addEventListener('webglcontextlost',function(e){e.preventDefault();erro('O vídeo foi interrompido. Recarregue a página.')});
+    Love(M);
+  }
+  window.addEventListener('keydown',function(e){if([32,37,38,39,40,9].indexOf(e.keyCode)>-1&&e.target!==botao)e.preventDefault()});
+  document.addEventListener('click',function(){canvas.focus()});
+  botao.addEventListener('click',inicia);
+  Promise.all([baixa('base.json'),baixa('base.bin',function(p){barra.style.width=Math.round(p*100)+'%'})]).then(function(r){
+    indice=JSON.parse(new TextDecoder().decode(r[0]));base=r[1];barra.style.width='100%';
+    var s=document.createElement('script');s.src='love.js?v='+VERSAO;s.onload=function(){estado.textContent='';botao.hidden=false;document.getElementById('barra').style.display='none';botao.focus()};s.onerror=function(){erro('Não foi possível carregar o jogo. Recarregue a página.')};document.body.appendChild(s);
+  },function(){erro(location.protocol==='file:'?'Abra pelo site ou por um servidor local (veja o manual de publicação).':'Falha na conexão. Recarregue a página.')});
+})();
+</script>
+</body>
+</html>
